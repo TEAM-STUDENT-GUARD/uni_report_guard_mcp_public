@@ -1,282 +1,192 @@
 # Report Guard
 
-> 대학생이 리포트를 제출하기 전에 문서의 분량, 구조, 인용, 참고문헌 등을 점검할 수 있도록 돕는 MCP 서비스입니다.
+> **리포트 제출 전, 분량부터 맞춤법·참고문헌·공개 웹 유사도까지 한 번에 점검하세요.**
 
-Report Guard는 대학생이 직접 작성한 리포트를 제출 전에 한 번 더 확인할 수 있도록 돕는 **Streamable HTTP 기반 원격 MCP 서버**입니다.
+Report Guard(리포트 가드)는 대학생이 직접 작성한 리포트를 제출하기 전에 빠뜨린 부분과 확인이 필요한 근거를 찾도록 돕는 **Streamable HTTP 기반 MCP 서비스**입니다.
 
-ChatGPT for Kakao, OpenClaw 등 다양한 MCP 클라이언트에서 사용할 수 있으며, PlayMCP를 통해 등록 및 공개됩니다.
+여러 검사 사이트를 오가거나 결과를 하나씩 정리할 필요 없이, 평소 사용하던 AI에게 자연어로 요청하면 Report Guard가 점검 결과를 읽기 쉬운 위젯으로 보여줍니다.
 
-* **Service Name:** Report Guard
-* **Transport:** Streamable HTTP
-* **MCP Endpoint:** `/mcp`
-* **Health Check:** `/health`
+```text
+“이 리포트 제출 전에 전체 점검해줘.”
+“참고문헌이 실제 자료인지 확인해줘.”
+“공개 웹에 유사한 문장이 있는지 찾아줘.”
+```
 
-## Why Report Guard?
+## 왜 Report Guard인가요?
 
-리포트를 제출하기 전에는 글자 수와 분량뿐 아니라 문서 구조, 필수 항목, 인용 표기, 참고문헌 등을 다시 확인해야 합니다.
+리포트의 품질은 맞춤법 하나만으로 결정되지 않습니다. 분량 조건을 충족했는지, 본문 인용과 참고문헌이 연결되는지, 출처가 실제 학술 데이터베이스에서 확인되는지, 공개 웹에 지나치게 유사한 표현이 있는지까지 함께 살펴봐야 합니다.
 
-하지만 각 항목을 확인하기 위해 맞춤법 검사기, 학술 검색 서비스, 웹 검색 등을 따로 이용해야 하는 경우가 많습니다.
+Report Guard는 이 과정을 하나의 MCP 서비스로 연결합니다.
 
-Report Guard는 이러한 제출 전 점검 과정을 하나의 MCP 서비스에서 수행할 수 있도록 구성했습니다. 리포트를 대신 작성하기보다, 사용자가 직접 작성한 결과물에서 확인이 필요한 부분을 찾고 보완하도록 돕는 것을 목표로 합니다.
+| 필요한 점검 | Report Guard가 하는 일 |
+| --- | --- |
+| 분량 확인 | 공백 포함·제외 글자 수와 단어·문장·문단 수를 함께 계산합니다. |
+| 맞춤법 확인 | 한국어와 영어에 맞는 검사 방식을 적용하고 교정 전후를 비교해 보여줍니다. |
+| 참고문헌 검증 | LLM이 찾은 항목을 그대로 믿지 않고 원문 대조, 서버 재탐지, 학술 DB 검증을 차례로 수행합니다. |
+| 공개 웹 유사도 확인 | 공개 웹에서 유사 표현과 출처 후보를 찾되, 이를 표절 판정으로 과장하지 않습니다. |
+| 제출 형식 점검 | 글 구조, 표지·첫 페이지 필수 항목, 인용 표기법을 실제 문서에 적용하도록 돕습니다. |
+| 결과 통합 | 주요 검사를 한 번에 실행하고, 중요한 결과만 우선순위에 따라 정리합니다. |
 
-## Tools
+## 핵심 기능
+
+### 1. LLM을 신뢰하되, 그대로 믿지는 않는 Hybrid Citation 검증
+
+Report Guard의 참고문헌 검증은 단순히 LLM이 전달한 논문 제목을 검색하는 데서 끝나지 않습니다.
+
+```mermaid
+flowchart LR
+    A[Host LLM\n인용 후보 추출] --> B[원문 Grounding\n실제 문서 포함 여부 확인]
+    B --> C[서버 휴리스틱 탐지\n누락 참고문헌·본문 인용 점검]
+    C --> D[KCI · Crossref · OpenAlex\n외부 학술 DB 검증]
+    D --> E[확인됨 · 정보 불일치 · 미확인 · 연결 필요]
+```
+
+- LLM 후보의 원문 인용 구절이 실제 문서에 존재하는지 확인합니다.
+- 참고문헌 섹션과 본문 인용을 서버가 독립적으로 다시 탐지합니다.
+- LLM이 놓쳤을 가능성이 있는 참고문헌도 보완 검사합니다.
+- 제목·저자·연도·DOI를 필드별로 비교합니다.
+- 국내 자료는 KCI, 해외 학술 자료와 DOI는 Crossref와 OpenAlex를 활용합니다.
+- 외부 DB에서 확인되지 않았다는 이유만으로 잘못된 참고문헌이라고 단정하지 않습니다.
+
+### 2. “표절 판정”이 아닌 공개 웹 유사도 점검
+
+`check_document_similarity`는 문서의 표현과 유사한 공개 웹 자료를 찾아 사용자가 직접 확인할 수 있도록 돕습니다.
+
+- 네이버 검색을 활용해 문장 단위 유사 신호를 탐색합니다.
+- 의심 항목이 발견되거나 일부 검색이 실패하면, 설정된 환경에서 Copyscape 문서 단위 검사를 자동 보완합니다.
+- 발견된 문구, 짧은 문맥, 유사도와 출처 링크를 함께 제공합니다.
+- 검색 일부가 제한되거나 외부 서비스가 응답하지 않으면 정상 결과처럼 숨기지 않고 **부분 결과**로 표시합니다.
+
+이 기능은 공개 웹에서 확인 가능한 유사 표현을 찾는 사전 점검입니다. 미검출이 독창성을 보장하지 않으며, 학교·기관의 공식 표절 검사나 전문 데이터베이스를 대체하지 않습니다.
+
+### 3. 결과를 바로 읽을 수 있는 Report Guard 위젯
+
+성공 및 부분 성공 결과는 Kakao Tools 환경에서 **Report Guard 브랜드 위젯**으로 표시됩니다.
+
+- 핵심 상태와 지표를 먼저 보여주는 카드 구성
+- 맞춤법 교정 전후의 변경 부분 강조
+- 참고문헌별 최종 상태와 확인 링크 제공
+- 공개 웹 유사 문장과 출처를 한눈에 비교
+- 전체 검사 결과를 중요도 중심으로 압축
+- 모바일과 PC에서 읽기 쉬운 정보 밀도
+
+오류나 호출 제한이 발생한 경우에는 모델이 이해하기 쉬운 간결한 Markdown으로 원인과 재시도 방법을 안내합니다.
+
+### 4. 서버가 실제로 받은 본문을 SHA-256으로 확인
+
+본문을 받는 Tool의 성공·부분 성공 결과에는 서버가 실제로 수신한 문자열의 **UTF-8 SHA-256**이 포함됩니다.
+
+사용자는 [GCHQ CyberChef SHA2-256](https://gchq.github.io/CyberChef/#recipe=SHA2(%27256%27,64,160))에 문서 본문 전체를 붙여 넣어 서버 반환값과 비교할 수 있습니다.
+
+> 공백, 줄바꿈, Markdown 특수문자와 Unicode가 하나라도 달라지면 해시도 달라집니다. 이 값은 PDF/DOCX 파일 자체가 아니라, 서버가 받은 **본문 문자열**의 해시입니다.
+
+## 제공 Tool
 
 Report Guard는 총 8개의 MCP Tool을 제공합니다.
 
-| Tool                             | 기능                     | 외부 API |
-| -------------------------------- | ---------------------- | :----: |
-| `count_document_units`           | 글자, 단어, 문장, 문단 수 계산    |   없음   |
-| `check_document_spelling`        | 맞춤법 및 문법 점검            |   사용   |
-| `check_document_citations`       | 국내외 참고문헌의 존재 여부 확인     |   사용   |
-| `check_document_plagiarism`      | 공개 웹 검색 기반 표절 위험 신호 확인 |   사용   |
-| `get_writing_structure_guidance` | 문서 구조 점검 기준 제공         |   없음   |
-| `get_required_fields_guidance`   | 리포트 필수 항목 체크리스트 제공     |   없음   |
-| `get_citation_format_guidance`   | APA, IEEE, 국내 인용 형식 안내 |   없음   |
-| `run_full_report_check`          | 주요 점검 결과를 하나의 요약으로 제공  |   사용   |
+| Tool | 기능 |
+| --- | --- |
+| `count_document_units` | 공백 포함·제외 글자 수와 단어·문장·문단 수 계산 |
+| `check_document_spelling` | 한국어·영어 맞춤법 점검과 교정 후보 제공 |
+| `check_document_citations` | Hybrid 참고문헌 탐지, 원문 Grounding, 학술 DB 검증 |
+| `check_document_similarity` | 네이버 검색과 조건부 Copyscape를 활용한 공개 웹 유사도 점검 |
+| `get_writing_structure_guidance` | 문서 유형에 맞춘 글 구조 점검 기준 제공 |
+| `get_required_fields_guidance` | 자주 빠뜨리는 표지·첫 페이지 항목 점검 |
+| `get_citation_format_guidance` | APA·IEEE·MLA·국내 표기법과 본문 인용 연결 점검 |
+| `run_full_report_check` | 주요 검사를 한 번에 실행하고 핵심 결과를 통합 제공 |
 
-### 참고문헌 확인
+## 사용 예시
 
-참고문헌의 언어와 유형에 따라 다음 학술 데이터 소스를 활용합니다.
+MCP 클라이언트에서 Tool 이름이나 입력 형식을 외울 필요는 없습니다. 검사할 본문과 원하는 작업을 자연어로 요청하면 됩니다.
 
-| 구분            | 활용 데이터 소스                  |
-| ------------- | -------------------------- |
-| 국내 학술자료       | KCI                        |
-| 해외 논문 및 학회 자료 | Semantic Scholar           |
-| DOI 및 서지정보    | Crossref                   |
-| 확인되지 않은 항목    | 호스트 LLM의 웹 검색을 통한 추가 확인 안내 |
-
-### 표절 위험 신호
-
-네이버 검색 API를 통해 문서의 일부 표현과 유사한 공개 웹 문서를 탐색합니다.
-
-이 기능은 정식 표절 판정을 제공하지 않으며, 사용자가 추가로 확인할 필요가 있는 문장이나 표현을 찾기 위한 사전 점검 기능입니다.
-
-## Design Principles
-
-Report Guard의 모든 Tool은 다음 원칙에 따라 설계했습니다.
-
-* 원본 문서를 수정하지 않는 읽기 전용 작업
-* 같은 입력에 대해 동일한 결과를 반환하는 멱등성
-* 원문, 이메일, API Key 및 외부 API 응답 본문 미저장
-* 검사 결과를 단정하지 않고 추가 확인이 필요한 근거 제공
-* 응답 크기를 24KB 이하로 제한
-* 사용자의 최종 판단과 수정을 지원하는 방식
-
-## Architecture
-
-세부 설계 문서는 [`docs/`](./docs) 디렉터리에서 확인할 수 있습니다.
+### 전체 점검
 
 ```text
-mcp_transport
-    ↓
-tool_registry
-    ↓
-pipeline_orchestrator
-    ↓
-pipelines/*
-    ↓
-clients/*
-    ↘
-result_formatter
+아래 리포트를 제출하기 전에 전체적으로 점검해줘.
+
+[문서 본문]
 ```
 
-공통 모듈은 다음과 같이 구성됩니다.
+### 참고문헌 집중 점검
 
 ```text
-config
-security
-errors
-schemas
-logging
-rate_limit
-observability
+이 문서의 본문 인용과 참고문헌이 잘 연결되는지,
+참고문헌이 실제 학술 DB에서 확인되는지도 검사해줘.
+
+[문서 본문]
 ```
 
-## Project Structure
+### 공개 웹 유사도 점검
 
 ```text
-report-guard/
-├── docs/
-├── src/
-│   └── report_guard/
-│       ├── clients/
-│       ├── pipelines/
-│       ├── config.py
-│       ├── mcp_transport.py
-│       ├── pipeline_orchestrator.py
-│       ├── result_formatter.py
-│       └── tool_registry.py
-├── tests/
-├── Dockerfile
-├── pyproject.toml
-└── README.md
+이 글에서 공개 웹의 다른 문서와 유사한 표현이 있는지 확인해줘.
+
+[문서 본문]
 ```
 
-## Local Development
-
-### 1. 가상환경 생성
-
-```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-```
-
-Windows에서는 다음 명령어를 사용합니다.
-
-```bash
-.venv\Scripts\activate
-```
-
-### 2. 패키지 설치
-
-```bash
-pip install -e ".[dev]"
-```
-
-### 3. 환경 변수 설정
-
-```bash
-cp .env.example .env
-```
-
-`.env` 파일에 필요한 API Key를 입력합니다.
-
-### 4. 테스트 실행
-
-```bash
-pytest -q
-```
-
-### 5. 서버 실행
-
-```bash
-report-guard
-```
-
-서버는 기본적으로 다음 주소에서 실행됩니다.
+### 제출 형식 점검
 
 ```text
-MCP:    http://0.0.0.0:8080/mcp
-Health: http://0.0.0.0:8080/health
+이 리포트의 글 구조와 표지 필수 항목,
+참고문헌 표기 형식을 실제 내용에 맞춰 점검해줘.
+
+[문서 본문]
 ```
 
-## Environment Variables
+## 처리 원칙
 
-| 환경 변수                 |  필수 여부  | 설명                              |
-| --------------------- | :-----: | ------------------------------- |
-| `NAVER_CLIENT_ID`     |    필수   | 네이버 검색 API Client ID            |
-| `NAVER_CLIENT_SECRET` |    필수   | 네이버 검색 API Client Secret        |
-| `KCI_API_KEY`         |    선택   | 국내 학술자료 확인을 위한 KCI API Key      |
-| `S2_API_KEY`          |    선택   | Semantic Scholar 전용 호출 한도 사용    |
-| `USER_EMAIL`          |    선택   | Crossref Polite Pool 사용을 위한 연락처 |
-| `SPELLCHECK_PROVIDER` |    선택   | 맞춤법 검사 Provider 설정              |
-| `ALLOWED_ORIGINS`     | 운영 시 권장 | 허용할 Origin 설정                   |
+Report Guard는 사용자의 글을 대신 작성하는 서비스가 아니라, 사용자가 작성한 결과물에서 **확인할 근거와 보완할 지점**을 찾는 서비스입니다.
 
-`SPELLCHECK_PROVIDER`의 기본값은 `composite`입니다. 외부 요청 없이 테스트하려면 `mock`으로 설정할 수 있습니다.
+- **읽기 전용**: 원문을 수정하거나 외부 시스템에 게시하지 않습니다.
+- **개인정보 최소화**: 주민등록번호, 여권번호, 카드·계좌번호 등 명백한 민감 식별정보는 가벼운 사전 탐지로 차단합니다.
+- **원문 비저장**: Report Guard 서버는 문서 본문을 처리 후 보관하지 않으며 원문 로그를 남기지 않습니다.
+- **부분 결과 공개**: 외부 API의 시간 제한·호출 제한이 발생하면 완료된 결과와 미완료 범위를 구분합니다.
+- **신중한 표현**: “검색되지 않음”을 “존재하지 않음”으로, “유사 표현 발견”을 “표절 확정”으로 바꾸지 않습니다.
+- **응답 크기 관리**: 실제 MCP 응답을 24KB 미만으로 유지하면서 상태, 핵심 결과, 제한사항과 무결성 정보를 우선 보존합니다.
 
-네이버 API Key가 설정되지 않은 경우 `check_document_plagiarism`은 표절 위험을 평가하지 않고 설정 누락 상태를 반환합니다.
+## 검사 범위와 한계
 
-서버가 인식한 환경 변수 상태는 다음 경로에서 확인할 수 있습니다.
+- 한국어 맞춤법 결과는 외부 검사기의 제안이며, 고유명사·전문 용어·문맥에 따라 적절하지 않을 수 있습니다.
+- 영어 검사는 로컬 사전 기반 단어 철자 점검이며 문법 검사 전체를 의미하지 않습니다.
+- 참고문헌 탐지는 정규식과 구조 휴리스틱을 함께 사용하므로 비표준 형식, 각주와 약식 인용에서 오탐·누락이 생길 수 있습니다.
+- KCI·Crossref·OpenAlex에 나오지 않는 자료도 실제로 존재할 수 있습니다.
+- 공개 웹 유사도 검사는 비공개 DB, 유료 논문·표절 DB, 학교 제출물 저장소와 검색되지 않는 자료를 확인하지 못합니다.
+- 글 구조와 필수 항목은 과목, 교수자와 과제 지침에 따라 달라질 수 있으므로 최종 제출 요건을 함께 확인해야 합니다.
 
-```text
-GET /health
-```
+## 기술 개요
 
-응답의 `missing_required_secrets`가 비어 있는지 확인합니다.
+| 항목 | 내용 |
+| --- | --- |
+| Protocol | Model Context Protocol (MCP) |
+| Transport | Streamable HTTP |
+| Runtime | Python 3.12+ |
+| Validation | Pydantic · JSON Schema · server-side preflight |
+| Citation sources | KCI · Crossref · OpenAlex |
+| Similarity sources | Naver Search · conditional Copyscape |
+| Response | Kakao ChatKit widget + compact structured metadata |
+| Integrity | SHA-256 of the exact received UTF-8 text |
 
-## MCP Inspector
+각 Tool 호출에는 서버 측 처리 시간 제한이 적용됩니다. 외부 학술·검색 API가 지연되더라도 이미 완료된 결과를 가능한 범위에서 보존해 반환하도록 설계했습니다.
 
-서버를 실행합니다.
+## 공개 저장소 안내
 
-```bash
-report-guard
-```
+이 저장소는 Report Guard를 소개하고 초기 설계를 공유하기 위한 **공개 스냅샷**입니다. 실제 운영 버전은 개발 과정에서 지속적으로 개선되었으며, 공개된 소스 코드·설정·응답 예시와 일부 차이가 있을 수 있습니다.
 
-새로운 터미널에서 MCP Inspector를 실행합니다.
+운영 서비스의 최신 기능은 다음을 포함합니다.
 
-```bash
-npx @modelcontextprotocol/inspector
-```
+- 8개 Tool의 Report Guard 위젯 응답
+- Hybrid Citation 탐지·Grounding·검증
+- KCI·Crossref·OpenAlex 학술 자료 확인
+- 네이버 검색과 조건부 Copyscape 공개 웹 유사도 점검
+- 서버 수신 본문의 SHA-256 무결성 정보
+- 민감 식별정보 사전 탐지와 제한 시간 내 부분 결과 보존
 
-다음 MCP 주소에 연결합니다.
+## Team
 
-```text
-http://127.0.0.1:8080/mcp
-```
+**TEAM STUDENT GUARD**
 
-아래 항목을 확인합니다.
+대학생이 자신의 글을 더 신뢰할 수 있는 상태로 제출하도록 돕는 도구를 만듭니다.
 
-* `initialize` 요청이 정상적으로 처리되는지
-* `tools/list`에서 8개의 Tool이 표시되는지
-* `tools/call`이 Markdown 요약과 구조화된 결과를 반환하는지
+## License
 
-## Docker
-
-PlayMCP 및 KakaoCloud 환경에서는 `linux/amd64` 이미지가 필요합니다.
-
-### Build
-
-```bash
-docker build \
-  --platform linux/amd64 \
-  -t report-guard-mcp .
-```
-
-### Run
-
-```bash
-docker run \
-  --platform linux/amd64 \
-  -p 8080:8080 \
-  -e NAVER_CLIENT_ID=... \
-  -e NAVER_CLIENT_SECRET=... \
-  -e USER_EMAIL=... \
-  -e ALLOWED_ORIGINS=https://your-host \
-  report-guard-mcp
-```
-
-## Deployment
-
-PlayMCP는 Git 저장소와 Dockerfile을 기반으로 이미지를 빌드합니다.
-
-배포 후 다음 항목을 확인합니다.
-
-1. `/health`가 정상적으로 응답하는지 확인합니다.
-2. `missing_required_secrets`가 비어 있는지 확인합니다.
-3. 공개된 `/mcp` 엔드포인트를 PlayMCP 개발자 콘솔에 등록합니다.
-4. `정보 불러오기`를 통해 Tool 목록을 확인합니다.
-5. 임시 등록과 AI 채팅을 통해 각 Tool을 테스트합니다.
-6. 심사를 요청하고 승인 후 서비스를 `전체 공개`로 전환합니다.
-
-### Secret 관리 주의사항
-
-API Key가 포함된 `.env` 파일은 원칙적으로 Git 저장소와 Docker 이미지에 포함하지 않는 것이 안전합니다.
-
-가능한 경우 배포 플랫폼의 환경 변수 또는 Secret Manager를 통해 주입해야 합니다.
-
-플랫폼 제약으로 인해 이미지 빌드 과정에서 Secret을 포함해야 한다면 다음 조치가 필요합니다.
-
-* 저장소를 비공개로 유지
-* 최소 권한의 읽기 전용 PAT 사용
-* PAT 만료 기간을 짧게 설정
-* 서비스 전용 API Key 사용
-* API Key 정기 교체
-* 배포 후 Key 노출 여부 확인
-
-런타임 환경 변수 주입이 가능한 플랫폼으로 이전한 뒤에는 다음과 같이 `.env` 추적을 해제해야 합니다.
-
-```bash
-git rm --cached .env
-```
-
-이후 `.gitignore`에 `.env`를 추가하고 Dockerfile의 `COPY .env` 설정을 제거합니다.
-
-## Documents
-
-| 문서                                                           | 설명            |
-| ------------------------------------------------------------ | ------------- |
-| [Project Silhouette](./docs/PROJECT_SILHOUETTE.md)           | 프로젝트의 목표와 범위  |
-| [Development Conditions](./docs/DEVELOPMENT_CONDITIONS.md)   | 개발 및 운영 조건    |
-| [System Architecture](./docs/SYSTEM_ARCHITECTURE.md)         | 전체 시스템 구조     |
-| [Inter-module Interfaces](./docs/INTER_MODULE_INTERFACES.md) | 모듈 간 인터페이스 정의 |
-
+This project is licensed under the MIT License.
