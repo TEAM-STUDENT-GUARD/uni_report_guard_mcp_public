@@ -14,8 +14,6 @@ Report Guard(리포트 가드)는 대학생이 직접 작성한 리포트를 제
 
 ## 카카오톡에서 리포트 점검하기
 
-카카오톡 **ChatGPT** 탭에서 **Kakao Tools**를 열어 **리포트 가드**를 추가하고, PDF를 첨부해 “제출 직전인데, 검토 한 번 해줘”라고 요청했습니다.
-
 <p align="center">
   <img src="./docs/assets/report-guard-demo.gif" width="360" alt="카카오톡에서 리포트 가드를 추가하고 PDF를 검사해 띄어쓰기 오류와 본문 인용·참고문헌의 연도 불일치를 확인하는 시연" />
 </p>
