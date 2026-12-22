@@ -18,8 +18,6 @@ Report Guard(리포트 가드)는 대학생이 직접 작성한 리포트를 제
 
 <p align="center">
   <img src="./docs/assets/report-guard-demo.gif" width="360" alt="카카오톡에서 리포트 가드를 추가하고 PDF를 검사해 띄어쓰기 오류와 본문 인용·참고문헌의 연도 불일치를 확인하는 시연" />
-  <br />
-  <sub>약 46초 · 입력과 대기 구간은 짧게 편집했습니다.</sub>
 </p>
 
 ## 왜 Report Guard인가요?
